@@ -73,6 +73,13 @@ function home(){
  <div class="card"><h3>📦 Catálogo</h3><div class="mu">${CAT.length} productos · ${CECOS().length} CECO · ${CATS().length} categorías${S.custom?' (personalizado)':' (listado inicial)'}</div>
  <p class="hint">Cargar otro listado (Excel/CSV/TXT) con columnas: Cod, Area, Categoría, Producto, E, A, L, PZ, M3 Pieza, M3 Paquete.</p>
  <input type="file" id="fc" accept=".xlsx,.xls,.csv,.txt"><div class="row" style="margin-top:8px"><button class="btn sm" id="rd">Restaurar inicial</button></div></div>
+ <div class="card"><h3>☁ Sincronización</h3>
+ <details><summary><b>GitHub</b> (repositorio privado de datos)</summary><div class="row" style="margin-top:8px"><input id="c_go" class="grow" placeholder="Usuario GitHub"><input id="c_gr" class="grow" placeholder="Repositorio (ContaMad-datos)"></div>
+ <div class="row" style="margin-top:6px"><input id="c_gb" class="grow" placeholder="Rama (vacío = principal)"><input id="c_gd" class="grow" placeholder="Carpeta (inventarios)"></div>
+ <input id="c_gt" type="password" style="width:100%;margin-top:6px" placeholder="Token (github_pat_...)"></details>
+ <details style="margin-top:6px"><summary><b>Google Sheets</b></summary><input id="c_su" style="width:100%;margin-top:8px" placeholder="URL de la aplicación web (termina en /exec)"><input id="c_sk" type="password" style="width:100%;margin-top:6px" placeholder="Clave secreta"></details>
+ <div class="row" style="margin-top:10px"><button class="btn p sm" id="cs">Guardar configuración</button><button class="btn sm" id="gl">Traer de GitHub</button><button class="btn sm" id="sl2">Traer de Sheets</button></div><div id="rl" style="margin-top:8px"></div>
+ <div class="hint">La configuración (incluido el token) queda solo en este navegador.</div></div>
  <div class="card"><h3>💾 Respaldo</h3><div class="row"><button class="btn sm" id="bk">Descargar respaldo</button><input type="file" id="rs" accept=".json"></div></div></div>
  <div><div class="card"><h3>Inventarios (${S.invs.length})</h3>${S.invs.length?S.invs.slice().reverse().map(i=>{const[n,m]=tot(i.counts);return `<div class="card inv"><div><h4>${esc(title(i))}</h4><div class="mu">${i.areas.length} áreas · ${f(n,1)} paq · ${f(m)} m³ · alcance: ${i.rules.length||i.prods.length?i.rules.length+' reglas, '+i.prods.length+' productos':'todo'}</div></div>
  <div class="row"><button class="btn p sm" data-o="${i.id}">Abrir</button><button class="btn sm" data-dup="${i.id}">Duplicar config.</button><button class="btn d sm" data-del="${i.id}">Eliminar</button></div></div>`}).join(''):'<div class="mu">Aún no hay inventarios. Crea el primero.</div>'}</div></div></div>`;
@@ -85,16 +92,18 @@ function home(){
   const g=(o,...ks)=>{for(const k in o){if(ks.includes(norm(k).replace(/[^a-z0-9]/g,'')))return o[k]}return ''};
   const rows=js.map(o=>[String(g(o,'cod','codigo')).trim(),String(g(o,'area','ceco')).trim(),String(g(o,'categoria','cat')).trim(),String(g(o,'producto','descripcion')).trim(),g(o,'e'),g(o,'a'),g(o,'l'),g(o,'pz'),g(o,'m3pieza'),g(o,'m3paquete','m3paq','m3')]).filter(r=>r[0]);
   if(!rows.length)throw 0;S.custom=rows;build(rows);save();render();toast(rows.length+' productos cargados')}catch(x){alert('No se pudo leer el archivo. Revisa las columnas.')}};
- $('#bk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='respaldo_contamad_'+today()+'.json';a.click()};
+ bindSync();$('#bk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='respaldo_contamad_'+today()+'.json';a.click()};
  $('#rs').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.invs)throw 0;if(confirm('Esto reemplaza los datos actuales. ¿Continuar?')){S=d;build(S.custom||DEF);save();render()}}catch(x){alert('Respaldo inválido')}};
 }
 /* ---------- INVENTARIO ---------- */
 function inv(){const i=cur();
  $('#app').innerHTML=`<div class="card inv"><div class="row"><button class="btn sm" onclick="go(null)">← Inventarios</button><h4 id="ttl">${esc(title(i))}</h4></div>
- <div class="row"><input type="date" id="idt" value="${i.date}"><input id="inm" placeholder="Nombre (ej: IPV PT)" value="${esc(i.name)}"></div></div>
+ <div class="row"><input type="date" id="idt" value="${i.date}"><input id="inm" placeholder="Nombre (ej: IPV PT)" value="${esc(i.name)}"><button class="btn s sm" id="gu">☁ GitHub</button><button class="btn s sm" id="su">☁ Sheets</button></div></div>
  <div class="tabs"><button data-t="c">Contar</button><button data-t="s">Alcance</button><button data-t="r">Resumen / Excel</button></div><div id="tb"></div>`;
  $('#idt').onchange=e=>{i.date=e.target.value||i.date;save();$('#ttl').textContent=title(i)};
  $('#inm').oninput=e=>{i.name=e.target.value;save();$('#ttl').textContent=title(i)};
+ $('#gu').onclick=async()=>{try{toast('Subiendo a GitHub…');await ghPush(i);toast('✔ Guardado en GitHub')}catch(x){alert(x.message)}};
+ $('#su').onclick=async()=>{try{toast('Enviando a Sheets…');await shPush(i);toast('✔ Enviado a Google Sheets')}catch(x){alert(x.message)}};
  document.querySelectorAll('.tabs button').forEach(b=>{b.classList.toggle('on',b.dataset.t==tab);b.onclick=()=>{tab=b.dataset.t;inv()}});
  ({c:tabC,s:tabS,r:tabR})[tab](i)}
 function kpi(i){const[n,m]=tot(i.counts);$('#kpi').innerHTML=`<span>${f(n,1)} paq</span><span>${f(m)} m³</span>`}
@@ -175,6 +184,44 @@ function exportX(i){const wb=XLSX.utils.book_new(),used=new Set();
  i.areas.forEach(a=>{const l=i.counts.filter(c=>c.a==a.id),mm=new Map();l.forEach(c=>mm.set(c.p,(mm.get(c.p)||0)+c.n));const rows=[...mm].map(([id,q])=>{const p=PM[id]||{cod:id,nom:id,ceco:'?',cat:'?',m3:0};return[p.cod,p.nom,p.ceco,p.cat,q,q*p.m3]}).sort((x,y)=>x[2].localeCompare(y[2])||x[3].localeCompare(y[3])||x[1].localeCompare(y[1]));const[t1,t2]=tot(l);add(aName(i,a.id),[['Código','Producto','CECO','Categoría','Paquetes','m³'],...rows,['TOTAL','','','',t1,t2]],[12,48,18,22,11,11])});
  add('Detalle',[['Fecha/hora','Área','Código','Producto','CECO','Categoría','Paquetes','m³'],...i.counts.map(c=>{const p=PM[c.p]||{cod:c.p,nom:c.p,ceco:'?',cat:'?',m3:0};return[new Date(c.t).toLocaleString('es-CL'),aName(i,c.a),p.cod,p.nom,p.ceco,p.cat,c.n,c.n*p.m3]})],[18,22,12,48,18,22,10,10]);
  XLSX.writeFile(wb,title(i).replace(/[\/\\:]/g,'-')+'.xlsx')}
+
+let CFG=JSON.parse(localStorage.getItem('contamad_cfg')||'{}');
+const saveCfg=()=>localStorage.setItem('contamad_cfg',JSON.stringify(CFG));
+const b64=s=>btoa(unescape(encodeURIComponent(s))),unb64=s=>decodeURIComponent(escape(atob(s.replace(/\s/g,''))));
+const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+async function gh(path,o={}){
+ if(!CFG.gOwner||!CFG.gRepo||!CFG.gToken)throw new Error('Configura GitHub: usuario, repositorio y token.');
+ const get=!o.method||o.method=='GET';
+ const r=await fetch('https://api.github.com/repos/'+CFG.gOwner+'/'+CFG.gRepo+'/contents/'+path+(get&&CFG.gBranch?'?ref='+encodeURIComponent(CFG.gBranch):''),{method:o.method||'GET',headers:{'Authorization':'Bearer '+CFG.gToken,'Accept':'application/vnd.github+json'},body:o.body?JSON.stringify(o.body):undefined});
+ if(r.status==404&&o.ok404)return null;
+ if(!r.ok)throw new Error('GitHub '+r.status+': '+(await r.text()).slice(0,200));
+ return r.json()}
+async function ghPush(i){
+ const dir=(CFG.gDir||'inventarios').replace(/^\/|\/$/g,'');
+ if(!i.ghPath)i.ghPath=dir+'/'+i.date+'_'+(slug(i.name)||'inv')+'_'+i.id+'.json';
+ const ex=await gh(i.ghPath,{ok404:true});
+ await gh(i.ghPath,{method:'PUT',body:{message:'Inventario '+title(i),content:b64(JSON.stringify({v:2,inv:i},null,1)),...(ex?{sha:ex.sha}:{}),...(CFG.gBranch?{branch:CFG.gBranch}:{})}});save()}
+async function ghList(){const dir=(CFG.gDir||'inventarios').replace(/^\/|\/$/g,'');const d=await gh(dir,{ok404:true});return(d||[]).filter(x=>/\.json$/.test(x.name)).map(x=>({label:x.name.replace('.json',''),load:async()=>JSON.parse(unb64((await gh(x.path)).content)).inv}))}
+async function sh(body){
+ if(!CFG.sUrl||!CFG.sKey)throw new Error('Configura la URL y la clave de Google Sheets.');
+ const r=await fetch(CFG.sUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,key:CFG.sKey})});
+ const j=await r.json();if(!j.ok)throw new Error(j.error||'Error en Google Sheets');return j}
+const sn=t=>t.replace(/[\[\]\*\?\/\\:]/g,'-').slice(0,60);
+async function shPush(i){const[n,m]=tot(i.counts),mx=matrix(i),t=sn(title(i));
+ const res=[[title(i)],[],['Código','Producto','CECO','Categoría','m³/paq',...i.areas.map(a=>aName(i,a.id)),'Total paq','Total m³'],...mx.map(r=>[r.p.cod,r.p.nom,r.p.ceco,r.p.cat,r.p.m3,...r.per.map(x=>x||''),r.t,r.m]),['TOTAL','','','','',...i.areas.map(a=>i.counts.filter(c=>c.a==a.id).reduce((s,c)=>s+c.n,0)),n,m]];
+ const cec=[['CECO','Paquetes','m³'],...agg(i.counts,(c,p)=>p.ceco||'?').map(([k,v])=>[k,v[0],v[1]]),['TOTAL',n,m]];
+ const det=[['Fecha/hora','Área','Código','Producto','CECO','Categoría','Paquetes','m³'],...i.counts.map(c=>{const p=PM[c.p]||{cod:c.p,nom:c.p,ceco:'?',cat:'?',m3:0};return[new Date(c.t).toLocaleString('es-CL'),aName(i,c.a),p.cod,p.nom,p.ceco,p.cat,c.n,c.n*p.m3]})];
+ await sh({action:'push',id:String(i.id),title:title(i),json:JSON.stringify(i),sheets:{[t+' | Resumen']:res,[t+' | CECO']:cec,[t+' | Detalle']:det}})}
+async function shList(){const j=await sh({action:'list'});return j.items.map(x=>({label:x.title+' · '+new Date(x.updated).toLocaleString('es-CL'),load:async()=>JSON.parse((await sh({action:'pull',id:x.id})).json)}))}
+function importInv(inv){const k=S.invs.findIndex(x=>x.id==inv.id);if(k>=0){if(!confirm('Ya existe en este dispositivo. ¿Reemplazarlo por la versión descargada?'))return;S.invs[k]=inv}else S.invs.push(inv);save();render();toast('Importado')}
+function bindSync(){
+ const fld={gOwner:'#c_go',gRepo:'#c_gr',gBranch:'#c_gb',gDir:'#c_gd',gToken:'#c_gt',sUrl:'#c_su',sKey:'#c_sk'};
+ Object.entries(fld).forEach(([k,q])=>{$(q).value=CFG[k]||''});
+ $('#cs').onclick=()=>{Object.entries(fld).forEach(([k,q])=>CFG[k]=$(q).value.trim());saveCfg();toast('Configuración guardada')};
+ const show=async fn=>{try{Object.entries(fld).forEach(([k,q])=>CFG[k]=$(q).value.trim());saveCfg();toast('Consultando…');const items=await fn();
+  $('#rl').innerHTML=items.length?items.map((x,k)=>`<div class="reg"><span>${esc(x.label)}</span><button class="btn sm s" data-ri="${k}">Importar</button></div>`).join(''):'<div class="mu">No hay inventarios guardados.</div>';
+  $('#rl').onclick=async e=>{const b=e.target.closest('[data-ri]');if(!b)return;try{toast('Descargando…');importInv(await items[+b.dataset.ri].load())}catch(x){alert(x.message)}}}catch(x){alert(x.message)}};
+ $('#gl').onclick=()=>show(ghList);$('#sl2').onclick=()=>show(shList)}
 window.go=go;render();
 })();
 </script></body></html>
