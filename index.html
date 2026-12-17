@@ -74,6 +74,10 @@ function home(){
  <p class="hint">Cargar otro listado (Excel/CSV/TXT) con columnas: Cod, Area, Categoría, Producto, E, A, L, PZ, M3 Pieza, M3 Paquete.</p>
  <input type="file" id="fc" accept=".xlsx,.xls,.csv,.txt"><div class="row" style="margin-top:8px"><button class="btn sm" id="rd">Restaurar inicial</button></div></div>
  <div class="card"><h3>☁ Sincronización</h3>
+ <div class="mu" style="margin-bottom:4px"><b>🔐 Acceso rápido (código cifrado)</b></div>
+ <div class="row"><input id="c_us" class="grow" placeholder="Usuario"><input id="c_pw" type="password" class="grow" placeholder="Clave maestra"></div>
+ <input id="c_code" style="width:100%;margin-top:6px" placeholder="Código cifrado (CM2.…)">
+ <div class="row" style="margin:6px 0 10px"><button class="btn p sm" id="cc">Conectar</button><button class="btn sm" id="cg">Generar código</button><button class="btn sm" id="ck">Copiar código</button><button class="btn sm" id="cl">Copiar enlace</button></div>
  <details><summary><b>GitHub</b> (repositorio privado de datos)</summary><div class="row" style="margin-top:8px"><input id="c_go" class="grow" placeholder="Usuario GitHub"><input id="c_gr" class="grow" placeholder="Repositorio (ContaMad-datos)"></div>
  <div class="row" style="margin-top:6px"><input id="c_gb" class="grow" placeholder="Rama (vacío = principal)"><input id="c_gd" class="grow" placeholder="Carpeta (inventarios)"></div>
  <input id="c_gt" type="password" style="width:100%;margin-top:6px" placeholder="Token (github_pat_...)"></details>
@@ -207,21 +211,38 @@ async function sh(body){
  const r=await fetch(CFG.sUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,key:CFG.sKey})});
  const j=await r.json();if(!j.ok)throw new Error(j.error||'Error en Google Sheets');return j}
 const sn=t=>t.replace(/[\[\]\*\?\/\\:]/g,'-').slice(0,60);
-async function shPush(i){const[n,m]=tot(i.counts),mx=matrix(i),t=sn(title(i));
- const res=[[title(i)],[],['Código','Producto','CECO','Categoría','m³/paq',...i.areas.map(a=>aName(i,a.id)),'Total paq','Total m³'],...mx.map(r=>[r.p.cod,r.p.nom,r.p.ceco,r.p.cat,r.p.m3,...r.per.map(x=>x||''),r.t,r.m]),['TOTAL','','','','',...i.areas.map(a=>i.counts.filter(c=>c.a==a.id).reduce((s,c)=>s+c.n,0)),n,m]];
- const cec=[['CECO','Paquetes','m³'],...agg(i.counts,(c,p)=>p.ceco||'?').map(([k,v])=>[k,v[0],v[1]]),['TOTAL',n,m]];
- const det=[['Fecha/hora','Área','Código','Producto','CECO','Categoría','Paquetes','m³'],...i.counts.map(c=>{const p=PM[c.p]||{cod:c.p,nom:c.p,ceco:'?',cat:'?',m3:0};return[new Date(c.t).toLocaleString('es-CL'),aName(i,c.a),p.cod,p.nom,p.ceco,p.cat,c.n,c.n*p.m3]})];
- await sh({action:'push',id:String(i.id),title:title(i),json:JSON.stringify(i),sheets:{[t+' | Resumen']:res,[t+' | CECO']:cec,[t+' | Detalle']:det}})}
+async function shPush(i){
+ const rows=i.counts.map(c=>{const p=PM[c.p]||{cod:c.p,nom:c.p,ceco:'?',cat:'?',m3:0};return[aName(i,c.a),String(p.cod),p.nom,p.ceco,p.cat,c.n,p.m3,c.n*p.m3,new Date(c.t).toLocaleString('es-CL')]});
+ await sh({action:'push',id:String(i.id),title:title(i),json:JSON.stringify(i),rows})}
 async function shList(){const j=await sh({action:'list'});return j.items.map(x=>({label:x.title+' · '+new Date(x.updated).toLocaleString('es-CL'),load:async()=>JSON.parse((await sh({action:'pull',id:x.id})).json)}))}
 function importInv(inv){const k=S.invs.findIndex(x=>x.id==inv.id);if(k>=0){if(!confirm('Ya existe en este dispositivo. ¿Reemplazarlo por la versión descargada?'))return;S.invs[k]=inv}else S.invs.push(inv);save();render();toast('Importado')}
 function bindSync(){
  const fld={gOwner:'#c_go',gRepo:'#c_gr',gBranch:'#c_gb',gDir:'#c_gd',gToken:'#c_gt',sUrl:'#c_su',sKey:'#c_sk'};
  Object.entries(fld).forEach(([k,q])=>{$(q).value=CFG[k]||''});
+ const KS=['gOwner','gRepo','gBranch','gDir','gToken','sUrl','sKey'];
+ const rd=()=>Object.entries(fld).forEach(([k,q])=>CFG[k]=$(q).value.trim());
+ const mk=()=>KS.map(k=>CFG[k]||'').join('|');
+ const copy=async(t,m)=>{if(!t)return toast('Primero genera el código');try{await navigator.clipboard.writeText(t);toast(m)}catch(x){prompt('Copia este texto:',t)}};
+ if(PENDING){$('#c_code').value=PENDING;PENDING='';toast('Escribe usuario y clave y toca Conectar')}
+ $('#cg').onclick=async()=>{rd();saveCfg();const u=$('#c_us').value,p=$('#c_pw').value;if(!u||p.length<6)return alert('Escribe un usuario y una clave maestra de al menos 6 caracteres (mejor 12 o más).');
+  try{$('#c_code').value=await encCfg(mk(),u,p);toast('🔐 Código generado, cópialo')}catch(x){alert('No se pudo cifrar: '+x.message)}};
+ $('#cc').onclick=async()=>{const u=$('#c_us').value,p=$('#c_pw').value,c=$('#c_code').value;if(!u||!p||!c)return alert('Completa usuario, clave y código.');
+  try{const t=await decCfg(c,u,p),a=t.split('|');KS.forEach((k,n)=>CFG[k]=(a[n]||'').trim());saveCfg();Object.entries(fld).forEach(([k,q])=>{$(q).value=CFG[k]||''});$('#c_pw').value='';$('#c_code').value='';toast('✔ Conectado')}catch(x){alert('Usuario, clave o código incorrectos.')}};
+ $('#ck').onclick=()=>copy($('#c_code').value.trim(),'Código copiado');
+ $('#cl').onclick=()=>{const c=$('#c_code').value.trim();copy(c&&location.origin+location.pathname+'#k='+encodeURIComponent(c),'Enlace copiado')};
  $('#cs').onclick=()=>{Object.entries(fld).forEach(([k,q])=>CFG[k]=$(q).value.trim());saveCfg();toast('Configuración guardada')};
  const show=async fn=>{try{Object.entries(fld).forEach(([k,q])=>CFG[k]=$(q).value.trim());saveCfg();toast('Consultando…');const items=await fn();
   $('#rl').innerHTML=items.length?items.map((x,k)=>`<div class="reg"><span>${esc(x.label)}</span><button class="btn sm s" data-ri="${k}">Importar</button></div>`).join(''):'<div class="mu">No hay inventarios guardados.</div>';
   $('#rl').onclick=async e=>{const b=e.target.closest('[data-ri]');if(!b)return;try{toast('Descargando…');importInv(await items[+b.dataset.ri].load())}catch(x){alert(x.message)}}}catch(x){alert(x.message)}};
  $('#gl').onclick=()=>show(ghList);$('#sl2').onclick=()=>show(shList)}
+
+let PENDING='';
+const toB64u=a=>btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const fromB64u=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function deriveKey(u,p,salt){const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(u.trim().toUpperCase()+':'+p),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function encCfg(text,u,p){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),k=await deriveKey(u,p,salt);const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(text)));const all=new Uint8Array(28+ct.length);all.set(salt);all.set(iv,16);all.set(ct,28);return 'CM2.'+toB64u(all)}
+async function decCfg(code,u,p){const a=fromB64u(code.trim().replace(/^CM2\./,'')),k=await deriveKey(u,p,a.slice(0,16));return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(16,28)},k,a.slice(28)))}
+if(location.hash.startsWith('#k=')){PENDING=decodeURIComponent(location.hash.slice(3));history.replaceState(null,'',location.pathname)}
 window.go=go;render();
 })();
 </script></body></html>
