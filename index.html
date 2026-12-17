@@ -1,0 +1,104 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conteo de madera</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f3f4f6}
+header{background:#14532d;color:#fff;padding:10px;position:sticky;top:0;z-index:5}
+nav{display:flex;gap:4px;margin-top:6px}nav button{flex:1;padding:10px;border:0;border-radius:6px;background:#166534;color:#fff;font-size:15px}nav button.on{background:#fff;color:#14532d;font-weight:700}
+main{padding:10px}section{display:none}section.on{display:block}
+.card{background:#fff;border-radius:8px;padding:10px;margin-bottom:8px;box-shadow:0 1px 2px #0002}
+input,select,button,textarea{font-size:16px;padding:8px;border-radius:6px;border:1px solid #bbb;box-sizing:border-box}
+button.p{background:#16a34a;color:#fff;border:0}button.r{background:#dc2626;color:#fff;border:0}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+.prod{display:flex;justify-content:space-between;align-items:center;gap:6px;border-bottom:1px solid #eee;padding:6px 0}
+.prod b{display:block}.prod small{color:#555}.prod input{width:70px;flex:none}.prod button{flex:none}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid #ddd;padding:4px;text-align:right}td:first-child,th:first-child,td.l{text-align:left}th{background:#e5e7eb}
+</style></head><body>
+<header><b>🪵 Conteo de madera</b> <span id="hdr" style="float:right"></span>
+<nav><button data-t="c" class="on">Contar</button><button data-t="k">Catálogo</button><button data-t="r">Resumen</button></nav></header>
+<main>
+<section id="c" class="on">
+ <div class="card"><div class="row"><select id="area"></select><button class="p" id="newArea">+ Área</button></div>
+ <div class="row" style="margin-top:6px"><input id="areaName" placeholder="Nombre del área (opcional)"><button id="renArea">Renombrar</button></div></div>
+ <div class="card"><b>Alcance del conteo</b> <small>(vacío = todo)</small>
+ <select id="fCeco" multiple size="4"></select><select id="fCat" multiple size="4"></select>
+ <select id="fProd" multiple size="5"></select>
+ <div class="row"><button id="clrF">Limpiar alcance</button></div></div>
+ <input id="q" placeholder="Buscar producto..." style="width:100%;margin-bottom:8px">
+ <div class="card" id="list"></div>
+ <div class="card"><b>Últimos registros</b><div id="last"></div></div>
+</section>
+<section id="k">
+ <div class="card"><b>Cargar listado Softland</b><p><small>Excel/CSV con columnas: codigo, descripcion, ceco, categoria, m3_paquete (m³ por paquete).</small></p>
+ <input type="file" id="file" accept=".xlsx,.xls,.csv"><div class="row" style="margin-top:6px"><button id="tpl">Descargar plantilla</button><button class="r" id="clrCat">Borrar catálogo</button></div></div>
+ <div class="card"><b>Agregar producto</b><div class="row"><input id="n_cod" placeholder="Código"><input id="n_des" placeholder="Descripción"></div>
+ <div class="row"><input id="n_ceco" placeholder="CECO"><input id="n_cat" placeholder="Categoría"><input id="n_m3" type="number" step="any" placeholder="m³/paquete"></div>
+ <button class="p" id="addProd" style="width:100%;margin-top:6px">Guardar producto</button></div>
+ <div class="card" id="catTbl"></div>
+</section>
+<section id="r">
+ <div class="card"><div class="row"><button class="p" id="exp">Exportar a Excel</button><button class="r" id="reset">Borrar conteos</button></div></div>
+ <div class="card"><b>Totales por CECO</b><div id="tCeco"></div></div>
+ <div class="card"><b>Totales por área</b><div id="tArea"></div></div>
+ <div class="card"><b>Detalle área × producto</b><div id="tDet" style="overflow:auto"></div></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),L=localStorage;
+let S=JSON.parse(L.maderaS||'null')||{cat:[],areas:[{id:1,name:''}],cur:1,counts:[]};
+const save=()=>{L.maderaS=JSON.stringify(S);render()};
+const aName=a=>'Área '+a.id+(a.name?' – '+a.name:'');
+const prod=c=>S.cat.find(p=>p.codigo==c);
+const m3=(c,n)=>+(n*((prod(c)||{}).m3||0));
+const f=x=>(+x).toLocaleString('es-CL',{maximumFractionDigits:3});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on');render()});
+const sel=id=>[...$(id).selectedOptions].map(o=>o.value);
+function fillMulti(id,vals,keep){const k=keep?sel(id):[];$(id).innerHTML=vals.map(v=>`<option value="${v[0]}" ${k.includes(String(v[0]))?'selected':''}>${v[1]}</option>`).join('')}
+function total(rows){let p=0,m=0;rows.forEach(r=>{p+=r.paq;m+=m3(r.codigo,r.paq)});return[p,m]}
+function render(){
+ $('area').innerHTML=S.areas.map(a=>`<option value="${a.id}" ${a.id==S.cur?'selected':''}>${aName(a)}</option>`).join('');
+ const ca=S.areas.find(a=>a.id==S.cur);$('areaName').value=ca.name;
+ const [tp,tm]=total(S.counts);$('hdr').textContent=f(tp)+' paq · '+f(tm)+' m³';
+ const cecos=[...new Set(S.cat.map(p=>p.ceco))].sort(),cats=[...new Set(S.cat.map(p=>p.categoria))].sort();
+ fillMulti('fCeco',cecos.map(c=>[c,'CECO: '+c]),1);fillMulti('fCat',cats.map(c=>[c,'Cat: '+c]),1);
+ fillMulti('fProd',S.cat.map(p=>[p.codigo,p.codigo+' '+p.descripcion]),1);
+ const fc=sel('fCeco'),ft=sel('fCat'),fp=sel('fProd'),q=$('q').value.toLowerCase();
+ const any=fc.length||ft.length||fp.length;
+ const items=S.cat.filter(p=>(!any||fc.includes(p.ceco)||ft.includes(p.categoria)||fp.includes(String(p.codigo)))&&(p.codigo+' '+p.descripcion).toLowerCase().includes(q));
+ $('list').innerHTML=items.map(p=>{const n=S.counts.filter(c=>c.area==S.cur&&c.codigo==p.codigo).reduce((s,c)=>s+c.paq,0);
+  return `<div class="prod"><div><b>${p.descripcion}</b><small>${p.codigo} · ${p.ceco} · ${p.categoria} · ${f(p.m3)} m³/paq<br>En esta área: ${n} paq (${f(n*p.m3)} m³)</small></div>
+  <input type="number" inputmode="numeric" id="i_${p.codigo}" placeholder="paq"><button class="p" onclick="add('${p.codigo}')">+</button></div>`}).join('')||'Sin productos. Carga el catálogo.';
+ $('last').innerHTML=S.counts.slice(-8).reverse().map((c,i)=>`<div class="prod"><span>Área ${c.area} · ${(prod(c.codigo)||{}).descripcion||c.codigo} · <b>${c.paq}</b></span><button onclick="del(${c.t})">✕</button></div>`).join('');
+ $('catTbl').innerHTML='<table><tr><th>Cód</th><th>Descripción</th><th>CECO</th><th>Cat</th><th>m³/paq</th></tr>'+S.cat.map(p=>`<tr><td>${p.codigo}</td><td class="l">${p.descripcion}</td><td>${p.ceco}</td><td>${p.categoria}</td><td>${f(p.m3)}</td></tr>`).join('')+'</table>';
+ const g=(key)=>{const m={};S.counts.forEach(c=>{const k=key(c);m[k]=m[k]||[0,0];m[k][0]+=c.paq;m[k][1]+=m3(c.codigo,c.paq)});return m};
+ const tb=(m,h)=>`<table><tr><th>${h}</th><th>Paquetes</th><th>m³</th></tr>`+Object.entries(m).map(([k,v])=>`<tr><td>${k}</td><td>${f(v[0])}</td><td>${f(v[1])}</td></tr>`).join('')+`<tr><th>Total</th><th>${f(tp)}</th><th>${f(tm)}</th></tr></table>`;
+ $('tCeco').innerHTML=tb(g(c=>(prod(c.codigo)||{}).ceco||'?'),'CECO');
+ $('tArea').innerHTML=tb(g(c=>aName(S.areas.find(a=>a.id==c.area))),'Área');
+ $('tDet').innerHTML=tb(g(c=>c.area+' | '+c.codigo+' '+((prod(c.codigo)||{}).descripcion||'')),'Área | Producto');
+}
+window.add=c=>{const v=parseFloat($('i_'+c).value);if(!v)return;S.counts.push({area:S.cur,codigo:c,paq:v,t:Date.now()});save()};
+window.del=t=>{S.counts=S.counts.filter(c=>c.t!=t);save()};
+$('area').onchange=e=>{S.cur=+e.target.value;save()};
+$('newArea').onclick=()=>{const id=Math.max(...S.areas.map(a=>a.id))+1;S.areas.push({id,name:''});S.cur=id;save()};
+$('renArea').onclick=()=>{S.areas.find(a=>a.id==S.cur).name=$('areaName').value.trim();save()};
+['fCeco','fCat','fProd'].forEach(i=>$(i).onchange=render);$('q').oninput=render;
+$('clrF').onclick=()=>{['fCeco','fCat','fProd'].forEach(i=>[...$(i).options].forEach(o=>o.selected=false));render()};
+$('addProd').onclick=()=>{const p={codigo:$('n_cod').value.trim(),descripcion:$('n_des').value.trim(),ceco:$('n_ceco').value.trim(),categoria:$('n_cat').value.trim(),m3:parseFloat($('n_m3').value)||0};if(!p.codigo)return;S.cat=S.cat.filter(x=>x.codigo!=p.codigo);S.cat.push(p);save()};
+$('clrCat').onclick=()=>{if(confirm('¿Borrar catálogo?')){S.cat=[];save()}};
+$('reset').onclick=()=>{if(confirm('¿Borrar TODOS los conteos?')){S.counts=[];S.areas=[{id:1,name:''}];S.cur=1;save()}};
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+$('file').onchange=async e=>{const wb=XLSX.read(await e.target.files[0].arrayBuffer());
+ const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+ S.cat=rows.map(r=>{const o={};for(const k in r)o[norm(k)]=r[k];return{codigo:String(o.codigo||o.cod||o.codprod||'').trim(),descripcion:String(o.descripcion||o.desprod||o.producto||'').trim(),ceco:String(o.ceco||'').trim(),categoria:String(o.categoria||'').trim(),m3:parseFloat(String(o.m3paquete||o.m3||0).replace(',','.'))||0}}).filter(p=>p.codigo);
+ alert(S.cat.length+' productos cargados');save()};
+$('tpl').onclick=()=>{const ws=XLSX.utils.aoa_to_sheet([['codigo','descripcion','ceco','categoria','m3_paquete'],['TR-5','Traslapo impregnado 5','Impregnado','Forro',1.2]]);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Catalogo');XLSX.writeFile(wb,'plantilla_catalogo.xlsx')};
+$('exp').onclick=()=>{const wb=XLSX.utils.book_new(),A=(n,a)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(a),n);
+ const agg=(key)=>{const m={};S.counts.forEach(c=>{const k=key(c);m[k]=m[k]||[0,0];m[k][0]+=c.paq;m[k][1]+=m3(c.codigo,c.paq)});return Object.entries(m).map(([k,v])=>[...k.split('|'),v[0],v[1]])};
+ const [tp,tm]=total(S.counts);
+ A('Resumen',[['Código','Descripción','CECO','Categoría','Paquetes','m³'],...Object.values(S.counts.reduce((m,c)=>{const p=prod(c.codigo)||{};const r=m[c.codigo]=m[c.codigo]||[c.codigo,p.descripcion,p.ceco,p.categoria,0,0];r[4]+=c.paq;r[5]+=m3(c.codigo,c.paq);return m},{})),['TOTAL','','','',tp,tm]]);
+ A('Por CECO',[['CECO','Paquetes','m³'],...agg(c=>(prod(c.codigo)||{}).ceco||'?')]);
+ A('Por categoría',[['Categoría','Paquetes','m³'],...agg(c=>(prod(c.codigo)||{}).categoria||'?')]);
+ S.areas.forEach(a=>{const m={};S.counts.filter(c=>c.area==a.id).forEach(c=>{const p=prod(c.codigo)||{};const r=m[c.codigo]=m[c.codigo]||[c.codigo,p.descripcion,p.ceco,p.categoria,0,0];r[4]+=c.paq;r[5]+=m3(c.codigo,c.paq)});const rows=Object.values(m);A(('Área '+a.id+(a.name?' '+a.name:'')).replace(/[\\\/\?\*\[\]:]/g,'').slice(0,31),[['Código','Descripción','CECO','Categoría','Paquetes','m³'],...rows,['TOTAL','','','',rows.reduce((s,r)=>s+r[4],0),rows.reduce((s,r)=>s+r[5],0)]])});
+ XLSX.writeFile(wb,'conteo_madera_'+new Date().toISOString().slice(0,10)+'.xlsx')};
+render();
+</script></body></html>
