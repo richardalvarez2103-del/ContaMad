@@ -43,6 +43,7 @@ table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{border-bottom:1
 .modal{display:none;position:fixed;inset:0;background:#0009;z-index:50;align-items:flex-start;justify-content:center;overflow:auto;padding:64px 10px 30px}.modal.on{display:flex}
 .mbox{background:#fff;border-radius:14px;padding:14px;width:100%;max-width:560px}
 details>summary{cursor:pointer;padding:4px 0}
+.back{background:var(--g);color:#fff;border:0;font-weight:700;padding:10px 16px;border-radius:10px;box-shadow:0 2px 6px #14532d55}
 </style></head><body>
 <div class="top"><div class="wrap"><div class="brand" onclick="go(null)">🪵 ContaMad</div>
 <div class="hr"><div class="kpi" id="kpi"></div><button class="syb" id="syncBtn">☁ Sync<small id="syst"></small></button></div></div></div>
@@ -121,9 +122,9 @@ function home(){
 }
 /* ---------- INVENTARIO ---------- */
 function inv(){const i=cur();
- $('#app').innerHTML=`<div class="card inv"><div class="row"><button class="btn sm" onclick="go(null)">← Inventarios</button><h4 id="ttl">${esc(title(i))}</h4></div>
+ $('#app').innerHTML=`<div class="card inv"><div class="row"><button class="back" onclick="go(null)">⬅ Inventarios</button><h4 id="ttl">${esc(title(i))}</h4></div>
  <div class="row"><input type="date" id="idt" value="${i.date}"><input id="inm" placeholder="Nombre (ej: IPV PT)" value="${esc(i.name)}"><button class="btn s sm" id="gu">☁ GitHub</button><button class="btn s sm" id="su">☁ Sheets</button></div></div>
- <div class="tabs"><button data-t="c">Contar</button><button data-t="s">Filtros</button><button data-t="r">Resumen / Excel</button></div><div id="tb"></div>`;
+ <div class="tabs"><button data-t="s">Filtros</button><button data-t="c">Contar</button><button data-t="r">Resumen / Excel</button></div><div id="tb"></div>`;
  $('#idt').onchange=e=>{i.date=e.target.value||i.date;save();$('#ttl').textContent=title(i)};
  $('#inm').oninput=e=>{i.name=e.target.value;save();$('#ttl').textContent=title(i)};
  $('#gu').onclick=async()=>{try{toast('Subiendo a GitHub…');await ghPush(i);toast('✔ Guardado en GitHub')}catch(x){alert(x.message)}};
@@ -147,6 +148,8 @@ function tabC(i){
  $('#q').oninput=e=>{view.q=e.target.value;list(i)};$('#ca').onchange=e=>{view.all=e.target.checked;list(i)};$('#oc').onchange=e=>{view.onlyCounted=e.target.checked;list(i)};
  $('#ls').onclick=e=>{const b=e.target.closest('[data-add]');if(b)addC(i,b.closest('.prod'))};
  $('#ls').oninput=e=>{if(e.target.classList.contains('iq'))e.target.dataset.t='1'};
+ $('#ls').addEventListener('focusin',e=>{const t=e.target;if(t.classList.contains('iq')&&!t.dataset.t&&t.value==='1'){t.value=''}else if(t.tagName=='INPUT'&&t.value!==''){try{t.select()}catch(x){}}});
+ $('#ls').addEventListener('focusout',e=>{const t=e.target;if(t.classList.contains('iq')&&t.value.trim()===''){t.value='1';delete t.dataset.t}});
  $('#ls').onkeydown=e=>{if(e.key=='Enter'&&e.target.tagName=='INPUT')addC(i,e.target.closest('.prod'))};
  list(i)}
 function addC(i,row){const iq=row.querySelector('.iq'),iz=row.querySelector('.iz'),raw=iq.value.trim();
@@ -161,7 +164,7 @@ function list(i){
  const total=items.length;items=items.slice(0,250);
  $('#cn').textContent=total+' productos'+(total>250?' (mostrando 250, afina la búsqueda)':'')+(!view.all&&(i.rules.length||i.prods.length)?' · con filtros':'');
  $('#ls').innerHTML=items.map(p=>{const n=inA[p.id]||0,z=zA[p.id]||0;return `<div class="prod" data-id="${esc(p.id)}"><div><div class="pn">${esc(p.nom)}</div><div class="pm"><span class="tag">${esc(p.ceco)}</span><span class="tag t2">${esc(p.cat)}</span>${esc(p.cod)} · ${p.e}×${p.a}×${p.l} mm · ${p.pz} pzas/paq · ${f(p.m3,3)} m³/paq</div>${p.al.length?`<div class="pm al">${esc(p.al.slice(0,4).join(' · '))}</div>`:''}</div>
- <div class="pc"><div class="cnt">${n||z?`<b>${qtxt(n,z)}</b><br>${f(n*p.m3+z*p.m3p)} m³`:'sin contar'}</div><div class="pin"><label class="fl"><small>pqtes</small><input type="number" inputmode="decimal" step="any" class="iq" value="1" placeholder="pqtes"></label>${i.loose?'<label class="fl"><small>pzas</small><input type="number" inputmode="numeric" step="any" class="iz" placeholder="pzas"></label>':''}<button class="btn p" data-add>+</button></div></div></div>`}).join('')||'<div class="mu">Sin resultados. Revisa la búsqueda o los filtros.</div>';
+ <div class="pc"><div class="cnt">${n||z?`<b>${qtxt(n,z)}</b><br>${f(n*p.m3+z*p.m3p)} m³`:'sin contar'}</div><div class="pin"><label class="fl"><small>pqtes</small><input type="number" inputmode="decimal" step="any" class="iq" value="1" placeholder="1"></label>${i.loose?'<label class="fl"><small>pzas</small><input type="number" inputmode="numeric" step="any" class="iz" placeholder="pzas"></label>':''}<button class="btn p" data-add>+</button></div></div></div>`}).join('')||'<div class="mu">Sin resultados. Revisa la búsqueda o los filtros.</div>';
  const al=i.counts.filter(c=>c.a==i.area),[n,m,z]=tot(al);$('#at').innerHTML=`Total del área: <b>${qtxt(n,z)} · ${f(m)} m³</b>`;
  $('#lg').innerHTML=al.slice(-12).reverse().map(c=>`<div class="reg"><span><b>${qtxt(c.n,c.z)}</b> · ${esc((PM[c.p]||{}).nom||c.p)}</span><button class="btn sm" data-x="${c.t}">✕</button></div>`).join('')||'<div class="mu">Sin registros</div>';
  $('#lg').onclick=e=>{const b=e.target.closest('[data-x]');if(b){i.counts=i.counts.filter(c=>c.t!=b.dataset.x);save();kpi();list(i)}}}
@@ -231,7 +234,7 @@ async function ghPush(i){
  if(!i.ghPath)i.ghPath=dir+'/'+i.date+'_'+(slug(i.name)||'inv')+'_'+i.id+'.json';
  const ex=await gh(i.ghPath,{ok404:true});
  await gh(i.ghPath,{method:'PUT',body:{message:'Inventario '+title(i),content:b64(JSON.stringify({v:3,inv:i},null,1)),...(ex?{sha:ex.sha}:{}),...(CFG.gBranch?{branch:CFG.gBranch}:{})}});save()}
-async function ghList(){const dir=(CFG.gDir||'inventarios').replace(/^\/|\/$/g,'');const d=await gh(dir,{ok404:true});return(d||[]).filter(x=>/\.json$/.test(x.name)).map(x=>({label:x.name.replace('.json',''),load:async()=>JSON.parse(unb64((await gh(x.path)).content)).inv}))}
+async function ghList(){const dir=(CFG.gDir||'inventarios').replace(/^\/|\/$/g,'');const d=await gh(dir,{ok404:true});const idn=n=>+(n.match(/_(\d+)\.json$/)||[0,0])[1];return(d||[]).filter(x=>/\.json$/.test(x.name)).sort((a,b)=>idn(b.name)-idn(a.name)||b.name.localeCompare(a.name)).map(x=>({label:x.name.replace('.json',''),load:async()=>JSON.parse(unb64((await gh(x.path)).content)).inv}))}
 async function sh(body){
  if(!CFG.sUrl||!CFG.sKey)throw new Error('Configura la URL y la clave de Google Sheets.');
  const r=await fetch(CFG.sUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,key:CFG.sKey})});
@@ -239,7 +242,7 @@ async function sh(body){
 async function shPush(i){
  const rows=i.counts.map(c=>{const p=PM[c.p]||{cod:c.p,nom:c.p,ceco:'?',cat:'?',m3:0};return[aName(i,c.a),String(p.cod),p.nom,p.ceco,p.cat,c.n,c.z||0,p.m3,cm3(c),new Date(c.t).toLocaleString('es-CL')]});
  await sh({action:'push',id:String(i.id),title:title(i),json:JSON.stringify(i),rows});checkConn()}
-async function shList(){const j=await sh({action:'list'});return j.items.map(x=>({label:x.title+' · '+new Date(x.updated).toLocaleString('es-CL'),load:async()=>JSON.parse((await sh({action:'pull',id:x.id})).json)}))}
+async function shList(){const j=await sh({action:'list'});return j.items.slice().sort((a,b)=>(+b.id||0)-(+a.id||0)).map(x=>({label:x.title+' · '+new Date(x.updated).toLocaleString('es-CL'),load:async()=>JSON.parse((await sh({action:'pull',id:x.id})).json)}))}
 function importInv(inv){const k=S.invs.findIndex(x=>x.id==inv.id);if(k>=0){if(!confirm('Ya existe en este dispositivo. ¿Reemplazarlo por la versión descargada?'))return;S.invs[k]=inv}else S.invs.push(inv);save();render();toast('Importado')}
 async function checkConn(){const el=$('#syst');const ok=[],bad=[];
  if(CFG.gOwner&&CFG.gRepo&&CFG.gToken){try{const r=await fetch('https://api.github.com/repos/'+CFG.gOwner+'/'+CFG.gRepo,{headers:{'Authorization':'Bearer '+CFG.gToken}});(r.ok?ok:bad).push('GitHub')}catch(x){bad.push('GitHub')}}
